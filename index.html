@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="辣妹記帳本" />
+  <meta name="theme-color" content="#FAF6F0" />
+  <title>辣妹記帳本</title>
+  <link id="dynamic-manifest" rel="manifest" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" />
+  <link id="favicon-icon" rel="icon" type="image/png" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            milkbg: '#FAF6F0',
+            cream: '#FFFDF9',
+            cocoa: '#4A3B32',
+            cocoalight: '#8C7466',
+            caramel: '#C88A55',
+            carameldark: '#A86E3D',
+            latte: '#EFE6DA',
+            latteborder: '#E5D7C6',
+            sage: '#6B8E78',
+            berry: '#C96A5B'
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 嚴格鎖定手機視窗，禁止縮放與水平滑動 */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background-color: #FAF6F0;
+      color: #4A3B32;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      overscroll-behavior-x: none;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    /* 防止 iOS 點擊輸入框自動放大：確保所有可聚焦表單元素字體 >= 16px */
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+
+    /* 手帳橫線底紋 */
+    .notebook-bg {
+      background-color: #FAF6F0;
+      background-image: linear-gradient(to bottom, transparent 31px, rgba(200, 138, 85, 0.08) 32px);
+      background-size: 100% 32px;
+    }
+
+    /* 手帳卡片質感 */
+    .journal-card {
+      background-color: #FFFDF9;
+      border: 1.5px solid #E5D7C6;
+      border-radius: 20px;
+      box-shadow: 0 3px 10px rgba(74, 59, 50, 0.04);
+    }
+
+    /* 貼紙按鈕按壓回饋 */
+    .sticker-btn {
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .sticker-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 底部安全區域 */
+    .pb-safe {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
+    }
+    .bottom-nav-safe {
+      padding-bottom: env(safe-area-inset-bottom, 8px);
+    }
+
+    /* 原生日期選擇器覆蓋技巧 */
+    .date-picker-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .date-picker-wrapper input[type="date"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="notebook-bg min-h-screen select-none">
+
+  <!-- 主容器 -->
+  <div id="app" class="max-w-md mx-auto min-h-screen pb-safe px-4 pt-3">
+
+    <!-- ==================== 1. 記一筆分頁 ==================== -->
+    <section id="tab-record" class="tab-panel space-y-3.5">
+      <!-- 頂部：目前檢視帳本月份淨結餘 + 查看明細 -->
+      <div class="journal-card p-3.5 flex items-center justify-between bg-gradient-to-r from-[#FFFDF9] to-[#F7EFE4]">
+        <div>
+          <div class="flex items-center gap-1.5 text-xs text-cocoalight font-medium">
+            <span>📒</span>
+            <span id="top-ledger-label">2026/12 帳本淨結餘</span>
+          </div>
+          <div id="top-ledger-net" class="text-xl font-bold tracking-tight mt-0.5 text-cocoa">$0</div>
+        </div>
+        <button onclick="switchTab('details')" class="sticker-btn px-3.5 py-2 rounded-full bg-latte text-cocoa text-xs font-bold border border-latteborder flex items-center gap-1">
+          <span>查看明細</span>
+          <span>→</span>
+        </button>
+      </div>
+
+      <!-- 記帳主表單卡片 -->
+      <div class="journal-card p-4 space-y-4">
+        <!-- 支出 / 收入 切換 -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-latte rounded-2xl">
+          <button id="btn-type-expense" onclick="setRecordType('expense')" class="sticker-btn py-2 rounded-xl font-bold text-sm bg-caramel text-white shadow-sm">
+            💸 辣妹付錢
+          </button>
+          <button id="btn-type-income" onclick="setRecordType('income')" class="sticker-btn py-2 rounded-xl font-bold text-sm text-cocoalight">
+            💰 辣妹進帳
+          </button>
+        </div>
+
+        <!-- 金額輸入區 -->
+        <div class="bg-[#FAF6F0] border-2 border-latteborder rounded-2xl px-3.5 py-2.5 flex items-center justify-between focus-within:border-caramel">
+          <span class="text-sm font-bold text-cocoalight">金額 NT$</span>
+          <input id="input-amount" type="number" inputmode="decimal" placeholder="0" class="w-44 text-right font-extrabold text-2xl bg-transparent outline-none text-cocoa placeholder-[#C7B7A8]" />
+        </div>
+
+        <!-- 日期與歸屬帳本月份 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <!-- 消費日期 -->
+          <div>
+            <label class="block text-xs font-bold text-cocoalight mb-1">📅 消費日期</label>
+            <div class="date-picker-wrapper bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 justify-between">
+              <span id="display-date" class="text-sm font-bold text-cocoa">2026/12/05</span>
+              <span class="text-xs text-caramel">▼</span>
+              <input id="input-date" type="date" onchange="onRecordDateChange(this.value)" />
+            </div>
+          </div>
+
+          <!-- 歸屬帳本月份 -->
+          <div>
+            <label class="block text-xs font-bold text-cocoalight mb-1">🗂️ 歸屬帳本月份</label>
+            <div class="flex items-center justify-between bg-[#FAF6F0] border border-latteborder rounded-xl px-2 py-1.5">
+              <button type="button" onclick="shiftLedgerMonth(-1)" class="sticker-btn w-7 h-7 rounded-lg bg-latte text-cocoa font-bold text-xs flex items-center justify-center">◀</button>
+              <span id="display-ledger-month" class="text-sm font-bold text-carameldark">2026/12</span>
+              <button type="button" onclick="shiftLedgerMonth(1)" class="sticker-btn w-7 h-7 rounded-lg bg-latte text-cocoa font-bold text-xs flex items-center justify-center">▶</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 付款 / 入帳方式 -->
+        <div>
+          <label id="label-payment-method" class="block text-xs font-bold text-cocoalight mb-1.5">💳 付款方式</label>
+          <div id="payment-methods-container" class="flex flex-wrap gap-2"></div>
+
+          <div id="income-card-sub-wrap" class="hidden mt-2.5 p-2.5 rounded-xl bg-[#FAF6F0] border border-dashed border-caramel">
+            <div class="text-xs font-bold text-carameldark mb-1.5">↳ 選擇退刷 / 回饋入帳卡片（併入該卡結算）：</div>
+            <div id="income-card-sub-options" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- 分類貼紙 -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-cocoalight">🏷️ 分類貼紙</label>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-toggle-cat-edit" onclick="toggleInlineCatEdit()" class="text-[11px] font-bold text-cocoalight underline">管理貼紙</button>
+              <button type="button" onclick="openAddCategoryInline()" class="text-[11px] font-bold text-caramel">+ 新增</button>
+            </div>
+          </div>
+          <div id="categories-container" class="grid grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- 出國分類專屬展開區 -->
+        <div id="abroad-extra-wrap" class="hidden p-3 rounded-2xl bg-[#F8F1E7] border border-caramel/50 space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-bold text-carameldark">✈️ 單趟旅程標籤</label>
+              <button type="button" onclick="openQuickAddTripModal()" class="text-[11px] font-bold text-caramel underline">+ 新增旅程</button>
+            </div>
+            <select id="select-abroad-trip" class="w-full bg-cream border border-latteborder rounded-xl px-3 py-2 text-sm font-bold text-cocoa outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-carameldark mb-1.5">🧳 出國細項</label>
+            <div id="abroad-subcats-container" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- 手帳備註與快填貼紙 -->
+        <div>
+          <label class="block text-xs font-bold text-cocoalight mb-1">✏️ 手帳備註</label>
+          <input id="input-note" type="text" placeholder="寫點生活小紀錄..." class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3.5 py-2 text-cocoa outline-none focus:border-caramel" />
+          <div class="mt-2">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] text-cocoalight">⚡ 快填貼紙（點擊填入備註）：</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-toggle-note-edit" onclick="toggleInlineNoteEdit()" class="text-[11px] font-bold text-cocoalight underline">管理貼紙</button>
+                <button type="button" onclick="openAddQuickNoteInline()" class="text-[11px] font-bold text-caramel">+ 新增</button>
+              </div>
+            </div>
+            <div id="quick-notes-container" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- 儲存按鈕 -->
+        <button onclick="saveRecord()" class="sticker-btn w-full py-3.5 rounded-2xl bg-caramel text-white font-extrabold text-base shadow-md tracking-wide">
+          ✨ 辣妹記帳囉
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 明細分頁 ==================== -->
+    <section id="tab-details" class="tab-panel hidden space-y-3.5">
+      <!-- 帳本月份切換列 -->
+      <div class="journal-card px-3.5 py-2.5 flex items-center justify-between">
+        <button onclick="shiftLedgerMonth(-1)" class="sticker-btn px-3 py-1 rounded-xl bg-latte text-cocoa font-bold text-xs">◀ 上個月</button>
+        <div class="text-sm font-extrabold text-cocoa">📒 <span id="details-ledger-title">2026/12</span> 帳本明細</div>
+        <button onclick="shiftLedgerMonth(1)" class="sticker-btn px-3 py-1 rounded-xl bg-latte text-cocoa font-bold text-xs">下個月 ▶</button>
+      </div>
+
+      <!-- 最上方：📆 當週支出與結構卡片 -->
+      <div class="journal-card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base">📆</span>
+            <h2 class="text-sm font-extrabold text-cocoa">當週支出與結構</h2>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-[#FAF6F0] px-3 py-2 rounded-xl border border-latteborder">
+          <span id="period-range-label" class="text-xs font-bold text-cocoalight">基準日：2026/12/05</span>
+          <div class="date-picker-wrapper">
+            <span class="text-xs font-bold text-caramel underline">切換日期 📅</span>
+            <input id="period-ref-date" type="date" onchange="onPeriodRefDateChange(this.value)" />
+          </div>
+        </div>
+
+        <div class="flex items-baseline justify-between pt-1">
+          <span id="period-expense-title" class="text-xs font-bold text-cocoalight">當週純支出總額</span>
+          <span id="period-expense-total" class="text-2xl font-extrabold text-berry">$0</span>
+        </div>
+
+        <div id="period-chart-container" class="space-y-2 pt-1"></div>
+      </div>
+
+      <!-- 下方流水帳 -->
+      <div class="journal-card p-4 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex bg-latte p-1 rounded-full text-xs font-bold">
+            <button id="filter-pill-all" onclick="setDetailsFilter('all')" class="px-3 py-1 rounded-full bg-caramel text-white">全部</button>
+            <button id="filter-pill-expense" onclick="setDetailsFilter('expense')" class="px-3 py-1 rounded-full text-cocoalight">僅支出</button>
+            <button id="filter-pill-income" onclick="setDetailsFilter('income')" class="px-3 py-1 rounded-full text-cocoalight">僅收入</button>
+          </div>
+          <span id="details-count-badge" class="text-xs font-bold text-cocoalight">共 0 筆</span>
+        </div>
+
+        <div id="details-list-container" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 總覽分頁 ==================== -->
+    <section id="tab-overview" class="tab-panel hidden space-y-3.5">
+      <div class="journal-card px-3.5 py-2.5 flex items-center justify-between">
+        <button onclick="shiftLedgerMonth(-1)" class="sticker-btn px-3 py-1 rounded-xl bg-latte text-cocoa font-bold text-xs">◀ 上個月</button>
+        <div class="text-sm font-extrabold text-cocoa">📊 <span id="overview-ledger-title">2026/12</span> 財務總覽</div>
+        <button onclick="shiftLedgerMonth(1)" class="sticker-btn px-3 py-1 rounded-xl bg-latte text-cocoa font-bold text-xs">下個月 ▶</button>
+      </div>
+
+      <div class="journal-card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">💰 本期收支與淨結餘</h2>
+          <span id="overview-savings-rate" class="px-2.5 py-0.5 rounded-full bg-sage/15 text-sage text-xs font-extrabold">儲蓄率 0%</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-[#FAF6F0] p-2.5 rounded-xl border border-latteborder">
+            <div class="text-[11px] text-cocoalight font-bold">總收入</div>
+            <div id="overview-total-income" class="text-sm font-extrabold text-sage mt-0.5">$0</div>
+          </div>
+          <div class="bg-[#FAF6F0] p-2.5 rounded-xl border border-latteborder">
+            <div class="text-[11px] text-cocoalight font-bold">總支出</div>
+            <div id="overview-total-expense" class="text-sm font-extrabold text-berry mt-0.5">$0</div>
+          </div>
+          <div class="bg-[#F7EFE4] p-2.5 rounded-xl border border-caramel/40">
+            <div class="text-[11px] text-carameldark font-bold">淨結餘</div>
+            <div id="overview-net-balance" class="text-sm font-extrabold text-cocoa mt-0.5">$0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="journal-card p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">💳 通路與信用卡本期結算</h2>
+          <span class="text-[11px] text-cocoalight">點擊查看明細</span>
+        </div>
+        <p class="text-[11px] text-cocoalight leading-relaxed">依各通路結帳週期統計（信用卡自動扣除該卡退刷／回饋算出應繳淨額）。</p>
+        <div id="overview-channels-container" class="grid grid-cols-2 gap-2.5 pt-1"></div>
+      </div>
+
+      <div class="journal-card p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">🍰 本期支出分類比例</h2>
+          <span class="text-[11px] text-cocoalight">點擊查看明細</span>
+        </div>
+        <div id="overview-categories-chart" class="space-y-2.5 pt-1"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 搜尋分頁 ==================== -->
+    <section id="tab-search" class="tab-panel hidden space-y-3.5">
+      <div class="journal-card p-4 space-y-3">
+        <h2 class="text-sm font-extrabold text-cocoa">🔍 交叉條件搜尋</h2>
+        <input id="search-keyword" type="text" oninput="renderSearch()" placeholder="搜尋備註、分類、金額..." class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3.5 py-2 text-cocoa outline-none focus:border-caramel" />
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-cocoalight mb-1">帳本月份</label>
+            <select id="search-month" onchange="renderSearch()" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2 py-1.5 text-xs font-bold text-cocoa outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-cocoalight mb-1">通路 / 卡片</label>
+            <select id="search-channel" onchange="renderSearch()" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2 py-1.5 text-xs font-bold text-cocoa outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-cocoalight mb-1">出國旅程</label>
+            <select id="search-trip" onchange="renderSearch()" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2 py-1.5 text-xs font-bold text-cocoa outline-none"></select>
+          </div>
+        </div>
+
+        <div class="bg-[#FAF6F0] border border-latteborder rounded-xl p-2.5 flex items-center justify-between text-xs">
+          <span id="search-result-count" class="font-bold text-cocoalight">符合 0 筆</span>
+          <div class="flex items-center gap-3 font-extrabold">
+            <span class="text-berry">支出 $<span id="search-sum-expense">0</span></span>
+            <span class="text-sage">收入 +$<span id="search-sum-income">0</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div id="search-results-container" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== 5. 設定分頁 ==================== -->
+    <section id="tab-settings" class="tab-panel hidden space-y-3.5">
+      <!-- PWA 安裝提示（可縮小收合） -->
+      <div class="journal-card p-4 bg-gradient-to-r from-[#FFFDF9] to-[#F5EBE0]">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">📲 安裝至手機主畫面 (PWA)</h2>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-pwa-install" onclick="triggerPwaInstall()" class="hidden sticker-btn px-2.5 py-1 rounded-full bg-caramel text-white text-xs font-bold">立即安裝</button>
+            <button id="toggle-set-pwa" onclick="toggleSettingSection('pwa')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
+          </div>
+        </div>
+        <div id="body-set-pwa" class="hidden mt-2.5 pt-2.5 border-t border-latteborder space-y-2.5">
+          <div id="pwa-status-badge" class="px-3 py-1.5 rounded-xl bg-sage/15 text-sage text-xs font-extrabold">
+            ✅ PWA 離線引擎與桌面圖示已就緒
+          </div>
+          <p class="text-xs text-cocoalight leading-relaxed">
+            <strong>步驟 1｜上傳成獨立網址：</strong>將本 HTML 檔與下方 3 個檔案上傳至 <strong>GitHub Pages</strong>。<br/>
+            <strong>步驟 2｜加入手機主畫面：</strong><br/>
+            • <strong>iOS Safari</strong>：開啟網址 → 點底部「分享」<span class="inline-block px-1.5 bg-latte rounded text-cocoa font-bold">⍗</span> →「加入主畫面」。<br/>
+            • <strong>Android Chrome</strong>：開啟網址 → 點右上角「⋮」→「安裝應用程式」或「加到主畫面」。
+          </p>
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <button onclick="downloadPwaAsset('manifest')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">📄 manifest.json</button>
+            <button onclick="downloadPwaAsset('sw')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">⚙️ sw.js 離線檔</button>
+            <button onclick="downloadPwaAsset('icon')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">🐱 icon-512.png</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Google 試算表雲端同步 (Code.gs 串接，可縮小收合) -->
+      <div class="journal-card p-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">☁️ Google 試算表雲端同步</h2>
+          <button id="toggle-set-gas" onclick="toggleSettingSection('gas')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
+        </div>
+        <div id="body-set-gas" class="hidden mt-3 pt-2.5 border-t border-latteborder space-y-2.5">
+          <p class="text-[11px] text-cocoalight leading-relaxed">
+            貼上 <strong>Google Apps Script (Code.gs)</strong> 部署後的網頁應用程式網址（結尾為 <code>/exec</code>），每次記帳或刪除都會自動同步至 Google 試算表。
+          </p>
+          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 text-xs text-cocoa outline-none focus:border-caramel" />
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="saveGasUrl()" class="sticker-btn py-2 rounded-xl bg-caramel text-white font-bold text-xs">💾 儲存網址</button>
+            <button onclick="syncAllToGas()" class="sticker-btn py-2 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">⬆️ 整批上傳</button>
+            <button onclick="pullFromGas()" class="sticker-btn py-2 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">⬇️ 從雲端還原</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 通路與結帳週期規則（可縮小收合） -->
+      <div class="journal-card p-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">🗓️ 通路與結帳週期規則</h2>
+          <button id="toggle-set-channels" onclick="toggleSettingSection('channels')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
+        </div>
+        <div id="body-set-channels" class="hidden mt-3 pt-2.5 border-t border-latteborder space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] text-cocoalight">設定各通路結帳日（例如每月 28 日結帳，則 29 日起自動歸入下個月帳本）。</p>
+            <button onclick="openAddChannelModal()" class="sticker-btn px-2.5 py-1 rounded-lg bg-caramel text-white text-xs font-bold shrink-0">+ 新增通路</button>
+          </div>
+          <div id="settings-channels-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- 管理分類貼紙（可縮小收合） -->
+      <div class="journal-card p-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">🏷️ 管理分類貼紙</h2>
+          <button id="toggle-set-cats" onclick="toggleSettingSection('cats')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
+        </div>
+        <div id="body-set-cats" class="hidden mt-3 pt-2.5 border-t border-latteborder space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-berry">💸 支出分類</span>
+              <button onclick="openAddCustomModal('expenseCat')" class="text-xs font-bold text-caramel">+ 新增支出分類</button>
+            </div>
+            <div id="settings-expense-cats" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="pt-2 border-t border-latteborder">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-sage">💰 收入分類</span>
+              <button onclick="openAddCustomModal('incomeCat')" class="text-xs font-bold text-caramel">+ 新增收入分類</button>
+            </div>
+            <div id="settings-income-cats" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 管理快填貼紙（支出與收入分開，可縮小收合） -->
+      <div class="journal-card p-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-cocoa">⚡ 管理快填貼紙（收支獨立）</h2>
+          <button id="toggle-set-notes" onclick="toggleSettingSection('notes')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
+        </div>
+        <div id="body-set-notes" class="hidden mt-3 pt-2.5 border-t border-latteborder space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-berry">💸 支出快填貼紙</span>
+              <button onclick="openAddCustomModal('expenseQuickNote')" class="text-xs font-bold text-caramel">+ 新增</button>
+            </div>
+            <div id="settings-expense-notes" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="pt-2 border-t border-latteborder">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-sage">💰 收入快填貼紙</span>
+              <button onclick="openAddCustomModal('incomeQuickNote')" class="text-xs font-bold text-caramel">+ 新增</button>
+            </div>
+            <div id="settings-income-notes" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 匯出與備份還原 -->
+      <div class="journal-card p-4 space-y-2.5">
+        <h2 class="text-sm font-extrabold text-cocoa">💾 資料匯出與備份</h2>
+        <div class="grid grid-cols-1 gap-2">
+          <button onclick="exportCSV()" class="sticker-btn w-full py-2.5 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">
+            📊 匯出 CSV 報表（可用 Excel 開啟）
+          </button>
+          <button onclick="exportJSON()" class="sticker-btn w-full py-2.5 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">
+            📦 下載 JSON 完整備份檔
+          </button>
+          <label class="sticker-btn w-full py-2.5 rounded-xl bg-cream text-carameldark font-bold text-xs border border-dashed border-caramel text-center cursor-pointer block">
+            📥 匯入 JSON 備份還原
+            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+          </label>
+          <button onclick="openResetDemoModal()" class="sticker-btn w-full py-2 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">
+            🔄 重設為 2026/12 示範資料
+          </button>
+          <button onclick="openClearAllModal()" class="sticker-btn w-full py-2 rounded-xl bg-berry/10 text-berry font-bold text-xs">
+            🗑️ 一鍵清除所有記帳資料
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ==================== 底部 5 個分頁導覽列 ==================== -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-cream/95 backdrop-blur-md border-t border-latteborder bottom-nav-safe z-40">
+    <div class="max-w-md mx-auto grid grid-cols-5 pt-1.5 pb-1">
+      <button onclick="switchTab('record')" id="nav-record" class="nav-btn flex flex-col items-center justify-center py-1 text-caramel font-extrabold">
+        <span class="text-lg leading-none">✍️</span>
+        <span class="text-[11px] mt-1">記一筆</span>
+      </button>
+      <button onclick="switchTab('details')" id="nav-details" class="nav-btn flex flex-col items-center justify-center py-1 text-cocoalight font-bold">
+        <span class="text-lg leading-none">📖</span>
+        <span class="text-[11px] mt-1">明細</span>
+      </button>
+      <button onclick="switchTab('overview')" id="nav-overview" class="nav-btn flex flex-col items-center justify-center py-1 text-cocoalight font-bold">
+        <span class="text-lg leading-none">📊</span>
+        <span class="text-[11px] mt-1">總覽</span>
+      </button>
+      <button onclick="switchTab('search')" id="nav-search" class="nav-btn flex flex-col items-center justify-center py-1 text-cocoalight font-bold">
+        <span class="text-lg leading-none">🔍</span>
+        <span class="text-[11px] mt-1">搜尋</span>
+      </button>
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center justify-center py-1 text-cocoalight font-bold">
+        <span class="text-lg leading-none">⚙️</span>
+        <span class="text-[11px] mt-1">設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== 通用自訂彈窗 ==================== -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-cocoa/40 backdrop-blur-[1px] hidden z-50 flex items-end sm:items-center justify-center p-3">
+    <div id="modal-content" class="journal-card w-full max-w-md p-4 max-h-[85vh] overflow-y-auto space-y-3"></div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-cocoa text-cream px-4 py-2 rounded-full text-xs font-bold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script>
+    /*****************************************************************
+     * 1. PWA Manifest、SVG 轉 PNG 桌面圖示與離線 Service Worker
+     *****************************************************************/
+    let generatedIcon512DataUrl = '';
+    const PWA_MANIFEST_OBJ = {
+      name: '辣妹記帳本',
+      short_name: '辣妹記帳本',
+      description: '溫柔奶油奶茶手帳風個人記帳 PWA',
+      start_url: './index.html',
+      scope: './',
+      display: 'standalone',
+      orientation: 'portrait',
+      background_color: '#FAF6F0',
+      theme_color: '#FAF6F0',
+      icons: [
+        { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+
+    const PWA_SW_SOURCE = `const CACHE_NAME = 'hotgirl-ledger-pwa-v1';
+const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS).catch(() => {}))
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request).then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return res;
+      }).catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
+});`;
+
+    (function initPWA() {
+      const svgIcon = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#FAF6F0"/>
+          <rect x="40" y="40" width="432" height="432" rx="92" fill="#FFFDF9" stroke="#C88A55" stroke-width="16"/>
+          <circle cx="256" cy="210" r="105" fill="#EFE6DA"/>
+          <path d="M180 185 L194 125 L232 162 H280 L318 125 L332 185 C342 200 346 218 346 235 C346 276 306 302 256 302 C206 302 166 276 166 235 C166 218 170 200 180 185 Z" fill="#FFFFFF" stroke="#8C7466" stroke-width="10" stroke-linejoin="round"/>
+          <path d="M196 172 L203 144 L222 163" fill="#F4B6C2"/>
+          <path d="M316 172 L309 144 L290 163" fill="#F4B6C2"/>
+          <circle cx="226" cy="224" r="10" fill="#4A3B32"/>
+          <circle cx="286" cy="224" r="10" fill="#4A3B32"/>
+          <ellipse cx="256" cy="244" rx="9" ry="6.5" fill="#F48FB1"/>
+          <path d="M240 258 Q256 270 272 258" fill="none" stroke="#4A3B32" stroke-width="8" stroke-linecap="round"/>
+          <text x="256" y="396" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="54" font-weight="800" fill="#4A3B32" text-anchor="middle">辣妹記帳本</text>
+        </svg>`;
+
+      const img = new Image();
+      const svgBlob = new Blob([svgIcon], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const pngDataUrl = canvas.toDataURL('image/png');
+        generatedIcon512DataUrl = pngDataUrl;
+        URL.revokeObjectURL(url);
+
+        document.getElementById('apple-touch-icon').href = pngDataUrl;
+        document.getElementById('favicon-icon').href = pngDataUrl;
+
+        const inlineManifest = {
+          ...PWA_MANIFEST_OBJ,
+          start_url: location.href,
+          scope: './',
+          icons: [
+            { src: pngDataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: pngDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(inlineManifest)], { type: 'application/manifest+json' });
+        document.getElementById('dynamic-manifest').href = URL.createObjectURL(manifestBlob);
+      };
+      img.src = url;
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {
+          const swBlob = new Blob([PWA_SW_SOURCE], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        });
+      }
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const badgeEl = document.getElementById('pwa-status-badge');
+      if (badgeEl && isStandalone) {
+        badgeEl.textContent = '🎉 目前正以獨立 PWA App 模式運作中！';
+      }
+    })();
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('btn-pwa-install').classList.remove('hidden');
+    });
+    function triggerPwaInstall() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => {
+          deferredPrompt = null;
+          document.getElementById('btn-pwa-install').classList.add('hidden');
+        });
+      }
+    }
+
+    function downloadPwaAsset(type) {
+      if (type === 'manifest') {
+        downloadFile(JSON.stringify(PWA_MANIFEST_OBJ, null, 2), 'manifest.json', 'application/manifest+json');
+        showToast('已下載 manifest.json');
+      } else if (type === 'sw') {
+        downloadFile(PWA_SW_SOURCE, 'sw.js', 'application/javascript');
+        showToast('已下載 sw.js 離線快取檔');
+      } else if (type === 'icon') {
+        if (!generatedIcon512DataUrl) return showToast('圖示產生中，請稍候再試');
+        const a = document.createElement('a');
+        a.href = generatedIcon512DataUrl;
+        a.download = 'icon-512.png';
+        a.click();
+        showToast('已下載 icon-512.png 桌面圖示');
+      }
+    }
+
+    /*****************************************************************
+     * 2. 狀態與內建 2026/12 示範記帳資料
+     *****************************************************************/
+    const STORAGE_KEY = 'milktea_journal_ledger_v3';
+
+    const DEFAULT_DATA = {
+      gasUrl: '',
+      channels: [
+        { id: 'ch_cash', name: '現金', isCard: false, closingDay: 0 },
+        { id: 'ch_taishin', name: '台新', isCard: true, closingDay: 7 },
+        { id: 'ch_tcb', name: '合庫', isCard: false, closingDay: 0 },
+        { id: 'ch_cathay', name: '國泰信用卡', isCard: true, closingDay: 28 }
+      ],
+      expenseCategories: [
+        '伙食', '交通', '保險', '歐咦', '點心飲料',
+        '儲蓄', '購物', '家用', '醫療', '叮叮咚咚'
+      ],
+      incomeCategories: [
+        '薪資', '保險', '回饋', '其他'
+      ],
+      abroadSubCategories: ['機票', '住宿', '吃吃喝喝', '當地交通', '購物', '其他'],
+      trips: [
+        { id: 'trip_2026_tokyo', label: '2026/12 日本東京跨年' },
+        { id: 'trip_2026_shanghai', label: '2026/05 上海行' }
+      ],
+      expenseQuickNotes: ['早餐', '午餐', '晚餐'],
+      incomeQuickNotes: ['薪資', '保險', '回饋', '其他'],
+      records: [
+        {
+          id: 'demo_1',
+          type: 'income',
+          amount: 58000,
+          dateISO: '2026-12-01',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cash',
+          channelName: '現金',
+          category: '薪資',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '12月本薪入帳',
+          createdAt: 1796083200000
+        },
+        {
+          id: 'demo_2',
+          type: 'expense',
+          amount: 1650,
+          dateISO: '2026-12-01',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_tcb',
+          channelName: '合庫',
+          category: '保險',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '合庫扣款醫療與意外險',
+          createdAt: 1796086800000
+        },
+        {
+          id: 'demo_3',
+          type: 'expense',
+          amount: 12800,
+          dateISO: '2026-11-29',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cathay',
+          channelName: '國泰信用卡',
+          category: '叮叮咚咚',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '國泰卡29日刷卡自動歸入12月帳本',
+          createdAt: 1795910400000
+        },
+        {
+          id: 'demo_4',
+          type: 'expense',
+          amount: 6400,
+          dateISO: '2026-12-03',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cathay',
+          channelName: '國泰信用卡',
+          category: '購物',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '冬裝與辣妹戰袍補貨',
+          createdAt: 1796256000000
+        },
+        {
+          id: 'demo_5',
+          type: 'income',
+          amount: 420,
+          dateISO: '2026-12-04',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cathay',
+          channelName: '國泰信用卡',
+          category: '回饋',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '國泰信用卡刷卡金回饋',
+          createdAt: 1796342400000
+        },
+        {
+          id: 'demo_6',
+          type: 'expense',
+          amount: 145,
+          dateISO: '2026-12-05',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cash',
+          channelName: '現金',
+          category: '伙食',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '午餐',
+          createdAt: 1796428800000
+        },
+        {
+          id: 'demo_7',
+          type: 'expense',
+          amount: 65,
+          dateISO: '2026-12-05',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_taishin',
+          channelName: '台新',
+          category: '點心飲料',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '下午茶手搖飲',
+          createdAt: 1796432400000
+        },
+        {
+          id: 'demo_8',
+          type: 'expense',
+          amount: 890,
+          dateISO: '2026-12-05',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_taishin',
+          channelName: '台新',
+          category: '歐咦',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: '歐咦日常小物採買',
+          createdAt: 1796436000000
+        },
+        {
+          id: 'demo_9',
+          type: 'expense',
+          amount: 1200,
+          dateISO: '2026-12-02',
+          ledgerMonth: '2026/12',
+          channelId: 'ch_cash',
+          channelName: '現金',
+          category: '交通',
+          tripId: '',
+          tripLabel: '',
+          abroadSub: '',
+          note: 'TPASS 月票續購',
+          createdAt: 1796169600000
+        }
+      ]
+    };
+
+    let appData = loadData();
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        const parsed = JSON.parse(raw);
+        return { ...JSON.parse(JSON.stringify(DEFAULT_DATA)), ...parsed };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_DATA));
+      }
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {}
+    }
+
+    // Google Apps Script 雲端同步小工具
+    function postToGasBackground(payload) {
+      if (!appData.gasUrl) return;
+      fetch(appData.gasUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    }
+
+    function saveGasUrl() {
+      const url = (document.getElementById('input-gas-url')?.value || '').trim();
+      appData.gasUrl = url;
+      saveData();
+      showToast(url ? '☁️ 已儲存試算表同步網址！' : '已清除同步網址');
+    }
+
+    function syncAllToGas() {
+      if (!appData.gasUrl) return showToast('請先貼上 GAS 網址並儲存');
+      postToGasBackground({ action: 'syncAll', records: appData.records });
+      showToast(`⬆️ 已送出 ${appData.records.length} 筆資料至試算表！`);
+    }
+
+    async function pullFromGas() {
+      if (!appData.gasUrl) return showToast('請先貼上 GAS 網址並儲存');
+      showToast('⬇️ 正在從試算表讀取資料...');
+      try {
+        const sep = appData.gasUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${appData.gasUrl}${sep}action=list`);
+        const data = await res.json();
+        if (data && data.status === 'ok' && Array.isArray(data.records)) {
+          appData.records = data.records.map(r => {
+            const matchedCh = appData.channels.find(c => c.name === r.channelName);
+            return {
+              ...r,
+              channelId: matchedCh ? matchedCh.id : 'ch_cash'
+            };
+          });
+          saveData();
+          renderAll();
+          showToast(`🎉 已從試算表還原 ${appData.records.length} 筆紀錄！`);
+        } else {
+          showToast('讀取失敗，請確認 GAS 權限設為「所有人」');
+        }
+      } catch (e) {
+        showToast('連線失敗，請檢查網址是否正確');
+      }
+    }
+
+    function getTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr) return '';
+      return isoStr.replace(/-/g, '/');
+    }
+
+    function computeLedgerMonth(isoDate, channelId) {
+      const [yStr, mStr, dStr] = isoDate.split('-');
+      let year = parseInt(yStr, 10);
+      let month = parseInt(mStr, 10);
+      const day = parseInt(dStr, 10);
+
+      const ch = appData.channels.find(c => c.id === channelId);
+      if (ch && ch.closingDay && ch.closingDay > 0 && day > ch.closingDay) {
+        month += 1;
+        if (month > 12) {
+          month = 1;
+          year += 1;
+        }
+      }
+      return `${year}/${String(month).padStart(2, '0')}`;
+    }
+
+    function addMonthsToLedger(ledgerStr, delta) {
+      const [yStr, mStr] = ledgerStr.split('/');
+      let year = parseInt(yStr, 10);
+      let month = parseInt(mStr, 10) + delta;
+      while (month > 12) { month -= 12; year += 1; }
+      while (month < 1) { month += 12; year -= 1; }
+      return `${year}/${String(month).padStart(2, '0')}`;
+    }
+
+    const initialISO = '2026-12-05';
+    let state = {
+      activeTab: 'record',
+      recordType: 'expense',
+      dateISO: initialISO,
+      ledgerMonth: computeLedgerMonth(initialISO, appData.channels[0]?.id || ''),
+      manualLedgerOverride: false,
+      selectedChannelId: appData.channels[0]?.id || 'ch_cash',
+      incomeChannelId: appData.channels[0]?.id || 'ch_cash',
+      selectedCategory: appData.expenseCategories[0] || '伙食',
+      selectedTripId: appData.trips[0]?.id || '',
+      selectedAbroadSub: '吃吃喝喝',
+      inlineCatEdit: false,
+      inlineNoteEdit: false,
+      periodRefDateISO: initialISO,
+      detailsFilter: 'all'
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      setTimeout(() => el.classList.add('opacity-0'), 1800);
+    }
+
+    const WHITE_CAT_SVG = `<svg class="inline-block w-3.5 h-3.5 align-text-bottom shrink-0" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 12L8 4L13 9H19L24 4L26 12C27.5 14 28 16.5 28 19C28 24.5 22.6 28 16 28C9.4 28 4 24.5 4 19C4 16.5 4.5 14 6 12Z" fill="#FFFFFF" stroke="#8C7466" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 10L9.5 6.5L12 9.2" fill="#F4B6C2"/><path d="M23.5 10L22.5 6.5L20 9.2" fill="#F4B6C2"/><circle cx="12" cy="18" r="1.6" fill="#4A3B32"/><circle cx="20" cy="18" r="1.6" fill="#4A3B32"/><ellipse cx="16" cy="20.5" rx="1.4" ry="1" fill="#F48FB1"/><path d="M14 22.5Q16 24 18 22.5" stroke="#4A3B32" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+    const CATEGORY_ICON_MAP = {
+      '伙食': '🍱',
+      '交通': '🚇',
+      '保險': '🛡️',
+      '歐咦': WHITE_CAT_SVG,
+      '點心飲料': '🧋',
+      '儲蓄': '🐷',
+      '購物': '🛍️',
+      '家用': '🏠',
+      '醫療': '💊',
+      '叮叮咚咚': '✨',
+      '出國': '✈️',
+      '薪資': '💵',
+      '回饋': '🎁',
+      '其他': '🎀'
+    };
+
+    function renderCategoryWithIcon(catName) {
+      const icon = CATEGORY_ICON_MAP[catName] || '🏷️';
+      return `<span class="inline-flex items-center justify-center gap-1">${icon}<span>${escapeHtml(catName)}</span></span>`;
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('text-caramel', 'font-extrabold');
+        btn.classList.add('text-cocoalight', 'font-bold');
+      });
+      const activeBtn = document.getElementById(`nav-${tabName}`);
+      activeBtn.classList.remove('text-cocoalight', 'font-bold');
+      activeBtn.classList.add('text-caramel', 'font-extrabold');
+
+      renderAll();
+    }
+
+    function renderAll() {
+      renderTopLedgerBanner();
+      if (state.activeTab === 'record') renderRecordTab();
+      if (state.activeTab === 'details') renderDetailsTab();
+      if (state.activeTab === 'overview') renderOverviewTab();
+      if (state.activeTab === 'search') renderSearchTabOptionsAndList();
+      if (state.activeTab === 'settings') renderSettingsTab();
+    }
+
+    function renderTopLedgerBanner() {
+      const monthRecords = appData.records.filter(r => r.ledgerMonth === state.ledgerMonth);
+      const income = monthRecords.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+      const expense = monthRecords.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      const net = income - expense;
+
+      document.getElementById('top-ledger-label').textContent = `${state.ledgerMonth} 帳本淨結餘`;
+      const netEl = document.getElementById('top-ledger-net');
+      netEl.textContent = `${net >= 0 ? '' : '-'}$${Math.abs(net).toLocaleString()}`;
+      netEl.className = `text-xl font-extrabold tracking-tight mt-0.5 ${net >= 0 ? 'text-cocoa' : 'text-berry'}`;
+    }
+
+    function setRecordType(type) {
+      state.recordType = type;
+      const btnExp = document.getElementById('btn-type-expense');
+      const btnInc = document.getElementById('btn-type-income');
+
+      if (type === 'expense') {
+        btnExp.className = 'sticker-btn py-2 rounded-xl font-bold text-sm bg-caramel text-white shadow-sm';
+        btnInc.className = 'sticker-btn py-2 rounded-xl font-bold text-sm text-cocoalight';
+        state.selectedCategory = appData.expenseCategories[0] || '伙食';
+      } else {
+        btnInc.className = 'sticker-btn py-2 rounded-xl font-bold text-sm bg-sage text-white shadow-sm';
+        btnExp.className = 'sticker-btn py-2 rounded-xl font-bold text-sm text-cocoalight';
+        state.selectedCategory = appData.incomeCategories[0] || '薪資';
+      }
+      recalcAutoLedgerMonth();
+      renderRecordTab();
+    }
+
+    function onRecordDateChange(val) {
+      if (!val) return;
+      state.dateISO = val;
+      state.manualLedgerOverride = false;
+      recalcAutoLedgerMonth();
+      renderRecordTab();
+      renderTopLedgerBanner();
+    }
+
+    function shiftLedgerMonth(delta) {
+      state.ledgerMonth = addMonthsToLedger(state.ledgerMonth, delta);
+      state.manualLedgerOverride = true;
+      renderAll();
+    }
+
+    function recalcAutoLedgerMonth() {
+      if (state.manualLedgerOverride) return;
+      const targetChId = state.recordType === 'expense' ? state.selectedChannelId : state.incomeChannelId;
+      state.ledgerMonth = computeLedgerMonth(state.dateISO, targetChId);
+    }
+
+    function toggleInlineCatEdit() {
+      state.inlineCatEdit = !state.inlineCatEdit;
+      renderRecordTab();
+    }
+
+    function toggleInlineNoteEdit() {
+      state.inlineNoteEdit = !state.inlineNoteEdit;
+      renderRecordTab();
+    }
+
+    function deleteCategoryInline(idx) {
+      const list = state.recordType === 'expense' ? appData.expenseCategories : appData.incomeCategories;
+      if (list.length <= 1) return showToast('至少保留一個分類');
+      const removed = list.splice(idx, 1)[0];
+      if (state.selectedCategory === removed) {
+        state.selectedCategory = list[0];
+      }
+      saveData();
+      renderRecordTab();
+      showToast(`已刪除「${removed}」`);
+    }
+
+    function moveCategoryInline(fromIdx, toIdx) {
+      const list = state.recordType === 'expense' ? appData.expenseCategories : appData.incomeCategories;
+      if (toIdx < 0 || toIdx >= list.length) return;
+      const [item] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, item);
+      saveData();
+      renderRecordTab();
+    }
+
+    function deleteQuickNoteInline(idx) {
+      const list = state.recordType === 'expense' ? appData.expenseQuickNotes : appData.incomeQuickNotes;
+      const removed = list.splice(idx, 1)[0];
+      saveData();
+      renderRecordTab();
+      showToast(`已刪除「${removed}」`);
+    }
+
+    function openAddCategoryInline() {
+      openAddCustomModal(state.recordType === 'expense' ? 'expenseCat' : 'incomeCat');
+    }
+
+    function openAddQuickNoteInline() {
+      openAddCustomModal(state.recordType === 'expense' ? 'expenseQuickNote' : 'incomeQuickNote');
+    }
+
+    function renderRecordTab() {
+      document.getElementById('input-date').value = state.dateISO;
+      document.getElementById('display-date').textContent = formatDisplayDate(state.dateISO);
+      document.getElementById('display-ledger-month').textContent = state.ledgerMonth;
+
+      const pmLabel = document.getElementById('label-payment-method');
+      const pmContainer = document.getElementById('payment-methods-container');
+      const incSubWrap = document.getElementById('income-card-sub-wrap');
+      pmContainer.innerHTML = '';
+      incSubWrap.classList.add('hidden');
+
+      if (state.recordType === 'expense') {
+        pmLabel.textContent = '💳 付款方式';
+        appData.channels.forEach(ch => {
+          const active = state.selectedChannelId === ch.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sticker-btn px-3 py-1.5 rounded-xl text-xs font-bold border ${
+            active ? 'bg-cocoa text-cream border-cocoa' : 'bg-[#FAF6F0] text-cocoa border-latteborder'
+          }`;
+          btn.textContent = ch.name;
+          btn.onclick = () => {
+            state.selectedChannelId = ch.id;
+            state.manualLedgerOverride = false;
+            recalcAutoLedgerMonth();
+            renderRecordTab();
+            renderTopLedgerBanner();
+          };
+          pmContainer.appendChild(btn);
+        });
+      } else {
+        pmLabel.textContent = '🏦 入帳方式';
+        appData.channels.forEach(ch => {
+          const active = state.incomeChannelId === ch.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sticker-btn px-3 py-1.5 rounded-xl text-xs font-bold border ${
+            active ? 'bg-sage text-white border-sage' : 'bg-[#FAF6F0] text-cocoa border-latteborder'
+          }`;
+          btn.textContent = ch.name;
+          btn.onclick = () => {
+            state.incomeChannelId = ch.id;
+            state.manualLedgerOverride = false;
+            recalcAutoLedgerMonth();
+            renderRecordTab();
+            renderTopLedgerBanner();
+          };
+          pmContainer.appendChild(btn);
+        });
+      }
+
+      const cats = state.recordType === 'expense' ? appData.expenseCategories : appData.incomeCategories;
+      const catEditBtn = document.getElementById('btn-toggle-cat-edit');
+      catEditBtn.textContent = state.inlineCatEdit ? '完成調整' : '管理貼紙';
+      catEditBtn.className = state.inlineCatEdit
+        ? 'text-[11px] font-extrabold text-berry underline'
+        : 'text-[11px] font-bold text-cocoalight underline';
+
+      const catContainer = document.getElementById('categories-container');
+      catContainer.innerHTML = '';
+      cats.forEach((cat, idx) => {
+        if (state.inlineCatEdit) {
+          const wrap = document.createElement('div');
+          wrap.className = 'p-1.5 rounded-xl bg-[#FAF6F0] border border-caramel/60 flex flex-col items-center gap-1 text-xs';
+          wrap.innerHTML = `
+            <div class="w-full flex items-center justify-between px-0.5">
+              <span class="truncate font-extrabold text-cocoa">${renderCategoryWithIcon(cat)}</span>
+              <button type="button" class="text-berry font-extrabold leading-none px-0.5" title="刪除">×</button>
+            </div>
+            <div class="w-full flex items-center justify-between pt-0.5 border-t border-latteborder/70">
+              <button type="button" class="btn-move-left px-1.5 py-0.5 rounded bg-latte text-[10px] font-extrabold text-cocoa disabled:opacity-30" ${idx === 0 ? 'disabled' : ''}>◀</button>
+              <span class="text-[9px] text-cocoalight">移動</span>
+              <button type="button" class="btn-move-right px-1.5 py-0.5 rounded bg-latte text-[10px] font-extrabold text-cocoa disabled:opacity-30" ${idx === cats.length - 1 ? 'disabled' : ''}>▶</button>
+            </div>
+          `;
+          wrap.querySelector('button[title="刪除"]').onclick = () => deleteCategoryInline(idx);
+          wrap.querySelector('.btn-move-left').onclick = () => moveCategoryInline(idx, idx - 1);
+          wrap.querySelector('.btn-move-right').onclick = () => moveCategoryInline(idx, idx + 1);
+          catContainer.appendChild(wrap);
+        } else {
+          const active = state.selectedCategory === cat;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sticker-btn py-2 px-1 rounded-xl text-xs font-bold border truncate flex items-center justify-center ${
+            active
+              ? (state.recordType === 'expense' ? 'bg-caramel text-white border-caramel' : 'bg-sage text-white border-sage')
+              : 'bg-[#FAF6F0] text-cocoa border-latteborder'
+          }`;
+          btn.innerHTML = renderCategoryWithIcon(cat);
+          btn.onclick = () => {
+            state.selectedCategory = cat;
+            renderRecordTab();
+          };
+          catContainer.appendChild(btn);
+        }
+      });
+
+      const abroadWrap = document.getElementById('abroad-extra-wrap');
+      if (state.recordType === 'expense' && state.selectedCategory === '出國') {
+        abroadWrap.classList.remove('hidden');
+        const tripSelect = document.getElementById('select-abroad-trip');
+        tripSelect.innerHTML = '';
+        if (appData.trips.length === 0) {
+          tripSelect.innerHTML = '<option value="">請先新增單趟旅程</option>';
+        } else {
+          appData.trips.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.id;
+            opt.textContent = t.label;
+            if (t.id === state.selectedTripId) opt.selected = true;
+            tripSelect.appendChild(opt);
+          });
+        }
+        tripSelect.onchange = (e) => { state.selectedTripId = e.target.value; };
+
+        const subContainer = document.getElementById('abroad-subcats-container');
+        subContainer.innerHTML = '';
+        appData.abroadSubCategories.forEach(sub => {
+          const active = state.selectedAbroadSub === sub;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sticker-btn px-2.5 py-1 rounded-lg text-xs font-bold border ${
+            active ? 'bg-carameldark text-white border-carameldark' : 'bg-cream text-cocoa border-latteborder'
+          }`;
+          btn.textContent = sub;
+          btn.onclick = () => {
+            state.selectedAbroadSub = sub;
+            renderRecordTab();
+          };
+          subContainer.appendChild(btn);
+        });
+      } else {
+        abroadWrap.classList.add('hidden');
+      }
+
+      const noteEditBtn = document.getElementById('btn-toggle-note-edit');
+      noteEditBtn.textContent = state.inlineNoteEdit ? '完成' : '管理貼紙';
+      noteEditBtn.className = state.inlineNoteEdit
+        ? 'text-[11px] font-extrabold text-berry underline'
+        : 'text-[11px] font-bold text-cocoalight underline';
+
+      const qNotes = state.recordType === 'expense' ? appData.expenseQuickNotes : appData.incomeQuickNotes;
+      const qContainer = document.getElementById('quick-notes-container');
+      qContainer.innerHTML = '';
+      qNotes.forEach((note, idx) => {
+        if (state.inlineNoteEdit) {
+          const chip = document.createElement('span');
+          chip.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-berry/10 text-berry text-xs font-bold border border-berry/30';
+          chip.innerHTML = `<span>${escapeHtml(note)}</span><button type="button" class="font-extrabold">×</button>`;
+          chip.querySelector('button').onclick = () => deleteQuickNoteInline(idx);
+          qContainer.appendChild(chip);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sticker-btn px-2.5 py-1 rounded-full bg-latte/80 text-cocoa text-xs font-medium border border-latteborder';
+          btn.textContent = `+ ${note}`;
+          btn.onclick = () => {
+            const input = document.getElementById('input-note');
+            input.value = input.value ? `${input.value} ${note}` : note;
+          };
+          qContainer.appendChild(btn);
+        }
+      });
+    }
+
+    function saveRecord() {
+      const amountVal = parseFloat(document.getElementById('input-amount').value);
+      if (!amountVal || amountVal <= 0) {
+        showToast('請輸入大於 0 的金額唷！');
+        return;
+      }
+
+      const targetChId = state.recordType === 'expense' ? state.selectedChannelId : state.incomeChannelId;
+      const ch = appData.channels.find(c => c.id === targetChId) || appData.channels[0];
+      const channelId = ch ? ch.id : 'ch_cash';
+      const channelName = ch ? ch.name : '現金';
+
+      const isAbroad = state.recordType === 'expense' && state.selectedCategory === '出國';
+      const tripObj = isAbroad ? appData.trips.find(t => t.id === state.selectedTripId) : null;
+
+      const newRec = {
+        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type: state.recordType,
+        amount: Math.round(amountVal),
+        dateISO: state.dateISO,
+        ledgerMonth: state.ledgerMonth,
+        channelId,
+        channelName,
+        category: state.selectedCategory,
+        tripId: tripObj ? tripObj.id : '',
+        tripLabel: tripObj ? tripObj.label : '',
+        abroadSub: isAbroad ? state.selectedAbroadSub : '',
+        note: document.getElementById('input-note').value.trim(),
+        createdAt: Date.now()
+      };
+
+      appData.records.unshift(newRec);
+      saveData();
+      postToGasBackground({ action: 'add', record: newRec });
+
+      document.getElementById('input-amount').value = '';
+      document.getElementById('input-note').value = '';
+      showToast('✨ 辣妹記帳囉！');
+      renderTopLedgerBanner();
+    }
+
+    function onPeriodRefDateChange(val) {
+      if (!val) return;
+      state.periodRefDateISO = val;
+      renderDetailsTab();
+    }
+
+    function setDetailsFilter(filter) {
+      state.detailsFilter = filter;
+      ['all', 'expense', 'income'].forEach(f => {
+        const pill = document.getElementById(`filter-pill-${f}`);
+        if (f === filter) {
+          pill.className = 'px-3 py-1 rounded-full bg-caramel text-white';
+        } else {
+          pill.className = 'px-3 py-1 rounded-full text-cocoalight';
+        }
+      });
+      renderDetailsTab();
+    }
+
+    function getWeekRangeISO(refISO) {
+      const [y, m, d] = refISO.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const dayOfWeek = dt.getDay();
+      const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const mon = new Date(dt);
+      mon.setDate(dt.getDate() + diffToMon);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+
+      const toISO = (obj) => `${obj.getFullYear()}-${String(obj.getMonth() + 1).padStart(2, '0')}-${String(obj.getDate()).padStart(2, '0')}`;
+      return { startISO: toISO(mon), endISO: toISO(sun) };
+    }
+
+    function renderDetailsTab() {
+      document.getElementById('details-ledger-title').textContent = state.ledgerMonth;
+      document.getElementById('period-ref-date').value = state.periodRefDateISO;
+
+      const { startISO, endISO } = getWeekRangeISO(state.periodRefDateISO);
+      document.getElementById('period-range-label').textContent = `週區間：${formatDisplayDate(startISO)} ~ ${formatDisplayDate(endISO)}`;
+      document.getElementById('period-expense-title').textContent = '當週純支出總額';
+      const targetExpenses = appData.records.filter(r => r.type === 'expense' && r.dateISO >= startISO && r.dateISO <= endISO);
+
+      const periodTotal = targetExpenses.reduce((s, r) => s + r.amount, 0);
+      document.getElementById('period-expense-total').textContent = `$${periodTotal.toLocaleString()}`;
+
+      const chartContainer = document.getElementById('period-chart-container');
+      chartContainer.innerHTML = '';
+      if (periodTotal === 0) {
+        chartContainer.innerHTML = '<div class="text-xs text-cocoalight text-center py-2">本週尚無支出紀錄 ☕</div>';
+      } else {
+        const catMap = {};
+        targetExpenses.forEach(r => {
+          catMap[r.category] = (catMap[r.category] || 0) + r.amount;
+        });
+        const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+        sortedCats.forEach(([cat, amt]) => {
+          const pct = Math.round((amt / periodTotal) * 100);
+          chartContainer.innerHTML += `
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span>${renderCategoryWithIcon(cat)}</span>
+                <span>$${amt.toLocaleString()} <span class="text-cocoalight font-normal">(${pct}%)</span></span>
+              </div>
+              <div class="w-full h-2 bg-latte rounded-full overflow-hidden">
+                <div class="h-full bg-caramel rounded-full" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      let list = appData.records.filter(r => r.ledgerMonth === state.ledgerMonth);
+      if (state.detailsFilter === 'expense') list = list.filter(r => r.type === 'expense');
+      if (state.detailsFilter === 'income') list = list.filter(r => r.type === 'income');
+
+      list.sort((a, b) => b.dateISO.localeCompare(a.dateISO) || b.createdAt - a.createdAt);
+      document.getElementById('details-count-badge').textContent = `共 ${list.length} 筆`;
+
+      const listContainer = document.getElementById('details-list-container');
+      listContainer.innerHTML = '';
+      if (list.length === 0) {
+        listContainer.innerHTML = '<div class="text-center text-xs text-cocoalight py-6">此帳本尚無符合條件的紀錄 📒</div>';
+        return;
+      }
+
+      const grouped = {};
+      list.forEach(r => {
+        if (!grouped[r.dateISO]) grouped[r.dateISO] = [];
+        grouped[r.dateISO].push(r);
+      });
+
+      Object.keys(grouped).sort((a, b) => b.localeCompare(a)).forEach(dateISO => {
+        const dayItems = grouped[dateISO];
+        const dayExpense = dayItems.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
+        const dayIncome = dayItems.filter(i => i.type === 'income').reduce((s, i) => s + i.amount, 0);
+
+        let dayHeaderRight = '';
+        if (state.detailsFilter === 'income') {
+          dayHeaderRight = `<span class="text-sage font-extrabold">當日收入 +$${dayIncome.toLocaleString()}</span>`;
+        } else if (state.detailsFilter === 'expense') {
+          dayHeaderRight = `<span class="text-berry font-extrabold">當日支出 $${dayExpense.toLocaleString()}</span>`;
+        } else {
+          dayHeaderRight = `<span class="text-cocoalight">支出 $${dayExpense.toLocaleString()}${dayIncome > 0 ? ` · <span class="text-sage">收入 +$${dayIncome.toLocaleString()}</span>` : ''}</span>`;
+        }
+
+        const groupDiv = document.createElement('div');
+        groupDiv.className = 'space-y-1.5';
+        groupDiv.innerHTML = `
+          <div class="flex items-center justify-between text-xs font-bold px-1 pt-1 border-b border-latteborder pb-1">
+            <span class="text-cocoa">${formatDisplayDate(dateISO)}</span>
+            ${dayHeaderRight}
+          </div>
+        `;
+
+        dayItems.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'sticker-btn flex items-center justify-between p-2.5 rounded-xl bg-[#FAF6F0] border border-latteborder/80 cursor-pointer';
+          const badgeTag = item.tripLabel ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-caramel/15 text-carameldark font-bold">${item.tripLabel}·${item.abroadSub}</span>` : '';
+          row.innerHTML = `
+            <div class="space-y-0.5 pr-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-extrabold text-cocoa">${renderCategoryWithIcon(item.category)}</span>
+                <span class="text-[11px] px-1.5 py-0.2 rounded bg-latte text-cocoalight font-bold">${item.channelName}</span>
+                ${badgeTag}
+              </div>
+              ${item.note ? `<div class="text-xs text-cocoalight">${escapeHtml(item.note)}</div>` : ''}
+            </div>
+            <div class="text-sm font-extrabold whitespace-nowrap ${item.type === 'expense' ? 'text-berry' : 'text-sage'}">
+              ${item.type === 'expense' ? '-' : '+'}$${item.amount.toLocaleString()}
+            </div>
+          `;
+          row.onclick = () => openEditRecordModal(item.id);
+          groupDiv.appendChild(row);
+        });
+
+        listContainer.appendChild(groupDiv);
+      });
+    }
+
+    function renderOverviewTab() {
+      document.getElementById('overview-ledger-title').textContent = state.ledgerMonth;
+      const monthRecs = appData.records.filter(r => r.ledgerMonth === state.ledgerMonth);
+
+      const totalIncome = monthRecs.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+      const totalExpense = monthRecs.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      const net = totalIncome - totalExpense;
+      const savingsRate = totalIncome > 0 ? Math.max(0, Math.round((net / totalIncome) * 100)) : 0;
+
+      document.getElementById('overview-total-income').textContent = `$${totalIncome.toLocaleString()}`;
+      document.getElementById('overview-total-expense').textContent = `$${totalExpense.toLocaleString()}`;
+      document.getElementById('overview-net-balance').textContent = `${net >= 0 ? '' : '-'}$${Math.abs(net).toLocaleString()}`;
+      document.getElementById('overview-savings-rate').textContent = `儲蓄率 ${savingsRate}%`;
+
+      const chContainer = document.getElementById('overview-channels-container');
+      chContainer.innerHTML = '';
+      appData.channels.forEach(ch => {
+        const chRecs = monthRecs.filter(r => r.channelId === ch.id);
+        const expSum = chRecs.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+        const incSum = chRecs.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+
+        let mainAmount = 0;
+        let subLabel = '';
+        if (ch.isCard) {
+          mainAmount = expSum - incSum;
+          subLabel = `消費 $${expSum.toLocaleString()} · 退刷/回饋 -$${incSum.toLocaleString()}`;
+        } else {
+          mainAmount = expSum;
+          subLabel = incSum > 0 ? `支出 $${expSum.toLocaleString()} · 入帳 +$${incSum.toLocaleString()}` : `結帳週期：隨帳本月份`;
+        }
+
+        const cardDiv = document.createElement('div');
+        cardDiv.className = 'sticker-btn p-3 rounded-2xl bg-[#FAF6F0] border border-latteborder cursor-pointer space-y-1';
+        cardDiv.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-cocoa">${ch.name}</span>
+          </div>
+          <div class="text-base font-extrabold ${ch.isCard ? 'text-carameldark' : 'text-cocoa'}">
+            ${ch.isCard ? '應繳 ' : '支出 '}$${mainAmount.toLocaleString()}
+          </div>
+          <div class="text-[10px] text-cocoalight truncate">${subLabel}</div>
+        `;
+        cardDiv.onclick = () => openFilteredListModal(`${state.ledgerMonth} · ${ch.name}明細`, chRecs);
+        chContainer.appendChild(cardDiv);
+      });
+
+      const catChart = document.getElementById('overview-categories-chart');
+      catChart.innerHTML = '';
+      const expRecs = monthRecs.filter(r => r.type === 'expense');
+      if (expRecs.length === 0) {
+        catChart.innerHTML = '<div class="text-xs text-cocoalight text-center py-3">本期尚無支出紀錄</div>';
+      } else {
+        const catMap = {};
+        expRecs.forEach(r => {
+          catMap[r.category] = (catMap[r.category] || 0) + r.amount;
+        });
+        Object.entries(catMap).sort((a, b) => b[1] - a[1]).forEach(([cat, amt]) => {
+          const pct = Math.round((amt / totalExpense) * 100);
+          const row = document.createElement('div');
+          row.className = 'sticker-btn space-y-1 cursor-pointer p-1.5 rounded-xl hover:bg-[#FAF6F0]';
+          row.innerHTML = `
+            <div class="flex justify-between text-xs font-bold">
+              <span>${renderCategoryWithIcon(cat)}</span>
+              <span>$${amt.toLocaleString()} <span class="text-cocoalight font-normal">(${pct}%)</span></span>
+            </div>
+            <div class="w-full h-2.5 bg-latte rounded-full overflow-hidden">
+              <div class="h-full bg-caramel rounded-full" style="width: ${pct}%"></div>
+            </div>
+          `;
+          row.onclick = () => openFilteredListModal(`${state.ledgerMonth} · 「${cat}」明細`, expRecs.filter(r => r.category === cat));
+          catChart.appendChild(row);
+        });
+      }
+    }
+
+    function renderSearchTabOptionsAndList() {
+      const monthSel = document.getElementById('search-month');
+      const curM = monthSel.value;
+      const monthsSet = new Set([state.ledgerMonth, ...appData.records.map(r => r.ledgerMonth)]);
+      monthSel.innerHTML = '<option value="">全部月份</option>';
+      Array.from(monthsSet).sort().reverse().forEach(m => {
+        monthSel.innerHTML += `<option value="${m}" ${curM === m ? 'selected' : ''}>${m}</option>`;
+      });
+
+      const chSel = document.getElementById('search-channel');
+      const curCh = chSel.value;
+      chSel.innerHTML = '<option value="">全部通路</option>';
+      appData.channels.forEach(c => {
+        chSel.innerHTML += `<option value="${c.id}" ${curCh === c.id ? 'selected' : ''}>${c.name}</option>`;
+      });
+
+      const tripSel = document.getElementById('search-trip');
+      const curT = tripSel.value;
+      tripSel.innerHTML = '<option value="">全部旅程</option>';
+      appData.trips.forEach(t => {
+        tripSel.innerHTML += `<option value="${t.id}" ${curT === t.id ? 'selected' : ''}>${t.label}</option>`;
+      });
+
+      renderSearch();
+    }
+
+    function renderSearch() {
+      const kw = document.getElementById('search-keyword').value.trim().toLowerCase();
+      const fMonth = document.getElementById('search-month').value;
+      const fCh = document.getElementById('search-channel').value;
+      const fTrip = document.getElementById('search-trip').value;
+
+      let res = appData.records.filter(r => {
+        if (fMonth && r.ledgerMonth !== fMonth) return false;
+        if (fCh && r.channelId !== fCh) return false;
+        if (fTrip && r.tripId !== fTrip) return false;
+        if (kw) {
+          const hay = `${r.note} ${r.category} ${r.channelName} ${r.tripLabel} ${r.abroadSub} ${r.amount}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      res.sort((a, b) => b.dateISO.localeCompare(a.dateISO) || b.createdAt - a.createdAt);
+
+      const expSum = res.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      const incSum = res.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+
+      document.getElementById('search-result-count').textContent = `符合 ${res.length} 筆`;
+      document.getElementById('search-sum-expense').textContent = expSum.toLocaleString();
+      document.getElementById('search-sum-income').textContent = incSum.toLocaleString();
+
+      const container = document.getElementById('search-results-container');
+      container.innerHTML = '';
+      if (res.length === 0) {
+        container.innerHTML = '<div class="journal-card p-6 text-center text-xs text-cocoalight">找不到符合條件的紀錄 🔍</div>';
+        return;
+      }
+
+      res.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'journal-card p-3 flex items-center justify-between cursor-pointer sticker-btn';
+        card.innerHTML = `
+          <div class="space-y-0.5 pr-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-bold text-cocoalight">${formatDisplayDate(item.dateISO)}</span>
+              <span class="text-[10px] px-1.5 py-0.2 rounded bg-latte text-carameldark font-bold">${item.ledgerMonth}帳本</span>
+              <span class="text-xs font-extrabold text-cocoa">${renderCategoryWithIcon(item.category)}</span>
+              <span class="text-[11px] text-cocoalight">· ${item.channelName}</span>
+            </div>
+            ${item.tripLabel ? `<div class="text-[11px] text-carameldark font-bold">✈️ ${item.tripLabel} (${item.abroadSub})</div>` : ''}
+            ${item.note ? `<div class="text-xs text-cocoalight">${escapeHtml(item.note)}</div>` : ''}
+          </div>
+          <div class="text-sm font-extrabold whitespace-nowrap ${item.type === 'expense' ? 'text-berry' : 'text-sage'}">
+            ${item.type === 'expense' ? '-' : '+'}$${item.amount.toLocaleString()}
+          </div>
+        `;
+        card.onclick = () => openEditRecordModal(item.id);
+        container.appendChild(card);
+      });
+    }
+
+    function toggleSettingSection(key) {
+      const body = document.getElementById(`body-set-${key}`);
+      const btn = document.getElementById(`toggle-set-${key}`);
+      if (!body || !btn) return;
+      const isHidden = body.classList.contains('hidden');
+      if (isHidden) {
+        body.classList.remove('hidden');
+        btn.textContent = '收合 ▲';
+      } else {
+        body.classList.add('hidden');
+        btn.textContent = '展開 ▼';
+      }
+    }
+
+    function renderSettingsTab() {
+      const gasInput = document.getElementById('input-gas-url');
+      if (gasInput) gasInput.value = appData.gasUrl || '';
+
+      const chList = document.getElementById('settings-channels-list');
+      chList.innerHTML = '';
+      appData.channels.forEach((ch, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-[#FAF6F0] px-3 py-2 rounded-xl border border-latteborder text-xs';
+        row.innerHTML = `
+          <div>
+            <span class="font-extrabold text-cocoa">${ch.name}</span>
+            <span class="ml-2 text-cocoalight">${ch.isCard ? `信用卡（每月 ${ch.closingDay} 日結帳）` : '一般通路（依消費月份）'}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            ${ch.isCard ? `<button onclick="openEditClosingDayModal('${ch.id}')" class="text-caramel font-bold">改結帳日</button>` : ''}
+            ${appData.channels.length > 1 ? `<button onclick="deleteChannel(${idx})" class="text-berry font-bold">刪除</button>` : ''}
+          </div>
+        `;
+        chList.appendChild(row);
+      });
+
+      renderTagChips(
+        'settings-expense-cats',
+        appData.expenseCategories,
+        (idx) => {
+          if (appData.expenseCategories.length <= 1) return showToast('至少保留一個分類');
+          appData.expenseCategories.splice(idx, 1);
+          saveData(); renderSettingsTab();
+        },
+        (fromIdx, toIdx) => {
+          if (toIdx < 0 || toIdx >= appData.expenseCategories.length) return;
+          const [item] = appData.expenseCategories.splice(fromIdx, 1);
+          appData.expenseCategories.splice(toIdx, 0, item);
+          saveData(); renderSettingsTab();
+        }
+      );
+      renderTagChips(
+        'settings-income-cats',
+        appData.incomeCategories,
+        (idx) => {
+          if (appData.incomeCategories.length <= 1) return showToast('至少保留一個分類');
+          appData.incomeCategories.splice(idx, 1);
+          saveData(); renderSettingsTab();
+        },
+        (fromIdx, toIdx) => {
+          if (toIdx < 0 || toIdx >= appData.incomeCategories.length) return;
+          const [item] = appData.incomeCategories.splice(fromIdx, 1);
+          appData.incomeCategories.splice(toIdx, 0, item);
+          saveData(); renderSettingsTab();
+        }
+      );
+      renderTagChips('settings-expense-notes', appData.expenseQuickNotes, (idx) => {
+        appData.expenseQuickNotes.splice(idx, 1);
+        saveData(); renderSettingsTab();
+      });
+      renderTagChips('settings-income-notes', appData.incomeQuickNotes, (idx) => {
+        appData.incomeQuickNotes.splice(idx, 1);
+        saveData(); renderSettingsTab();
+      });
+    }
+
+    function renderTagChips(containerId, arr, onDelete, onMove) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      const isCatChips = containerId.includes('cats');
+      arr.forEach((item, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-latteborder text-xs font-bold text-cocoa';
+        const moveBtns = onMove ? `
+          <button type="button" class="btn-chip-left text-[10px] text-cocoalight px-0.5 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="btn-chip-right text-[10px] text-cocoalight px-0.5 disabled:opacity-30" ${idx === arr.length - 1 ? 'disabled' : ''}>▶</button>
+        ` : '';
+        const labelHtml = isCatChips ? renderCategoryWithIcon(item) : `<span>${escapeHtml(item)}</span>`;
+        chip.innerHTML = `${moveBtns}${labelHtml}<button type="button" class="btn-chip-del text-berry font-extrabold pl-0.5">×</button>`;
+        if (onMove) {
+          chip.querySelector('.btn-chip-left').onclick = () => onMove(idx, idx - 1);
+          chip.querySelector('.btn-chip-right').onclick = () => onMove(idx, idx + 1);
+        }
+        chip.querySelector('.btn-chip-del').onclick = () => onDelete(idx);
+        container.appendChild(chip);
+      });
+    }
+
+    function openAddCustomModal(target) {
+      const titles = {
+        expenseCat: '新增支出分類名稱',
+        incomeCat: '新增收入分類名稱',
+        expenseQuickNote: '新增支出快填貼紙',
+        incomeQuickNote: '新增收入快填貼紙'
+      };
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">✨ ${titles[target]}</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <input id="custom-item-input" type="text" placeholder="請輸入名稱..." class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3.5 py-2.5 font-bold text-cocoa outline-none focus:border-caramel" />
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+            <button onclick="confirmAddCustomItem('${target}')" class="sticker-btn py-2.5 rounded-xl bg-caramel text-white font-extrabold">確認新增</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      setTimeout(() => document.getElementById('custom-item-input')?.focus(), 50);
+    }
+
+    function confirmAddCustomItem(target) {
+      const clean = (document.getElementById('custom-item-input')?.value || '').trim();
+      if (!clean) return showToast('請輸入名稱唷！');
+      if (target === 'expenseCat' && !appData.expenseCategories.includes(clean)) {
+        appData.expenseCategories.push(clean);
+        state.selectedCategory = clean;
+      }
+      if (target === 'incomeCat' && !appData.incomeCategories.includes(clean)) {
+        appData.incomeCategories.push(clean);
+        state.selectedCategory = clean;
+      }
+      if (target === 'expenseQuickNote' && !appData.expenseQuickNotes.includes(clean)) appData.expenseQuickNotes.push(clean);
+      if (target === 'incomeQuickNote' && !appData.incomeQuickNotes.includes(clean)) appData.incomeQuickNotes.push(clean);
+      saveData();
+      closeModal();
+      renderAll();
+      showToast('已新增！');
+    }
+
+    function openQuickAddTripModal() {
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">✈️ 新增單趟出國旅程</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <input id="custom-trip-input" type="text" placeholder="例如：2027/02 東京滑雪" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3.5 py-2.5 font-bold text-cocoa outline-none focus:border-caramel" />
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+            <button onclick="confirmAddTrip()" class="sticker-btn py-2.5 rounded-xl bg-caramel text-white font-extrabold">確認新增</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      setTimeout(() => document.getElementById('custom-trip-input')?.focus(), 50);
+    }
+
+    function confirmAddTrip() {
+      const clean = (document.getElementById('custom-trip-input')?.value || '').trim();
+      if (!clean) return showToast('請輸入旅程名稱');
+      const newTrip = { id: 'trip_' + Date.now(), label: clean };
+      appData.trips.unshift(newTrip);
+      state.selectedTripId = newTrip.id;
+      saveData();
+      closeModal();
+      renderAll();
+      showToast('已新增出國旅程！');
+    }
+
+    function openAddChannelModal() {
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">💳 新增通路或信用卡</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold text-cocoalight mb-1">通路 / 卡片名稱</label>
+            <input id="new-ch-name" type="text" placeholder="例如：富邦J卡、LINE Pay" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 font-bold text-cocoa outline-none" />
+          </div>
+          <label class="flex items-center gap-2 font-bold text-cocoa cursor-pointer">
+            <input id="new-ch-iscard" type="checkbox" checked onchange="document.getElementById('new-ch-closing-wrap').classList.toggle('hidden', !this.checked)" />
+            <span>此為信用卡（需設定每月結帳日與淨額結算）</span>
+          </label>
+          <div id="new-ch-closing-wrap">
+            <label class="block font-bold text-cocoalight mb-1">每月結帳日（1~31）</label>
+            <input id="new-ch-closing" type="number" min="1" max="31" value="28" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 font-bold text-cocoa outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+            <button onclick="confirmAddChannel()" class="sticker-btn py-2.5 rounded-xl bg-caramel text-white font-extrabold">確認新增</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function confirmAddChannel() {
+      const name = (document.getElementById('new-ch-name')?.value || '').trim();
+      if (!name) return showToast('請輸入通路名稱');
+      const isCard = document.getElementById('new-ch-iscard').checked;
+      const d = parseInt(document.getElementById('new-ch-closing').value, 10);
+      const closingDay = isCard ? ((d >= 1 && d <= 31) ? d : 28) : 0;
+
+      appData.channels.push({
+        id: 'ch_' + Date.now(),
+        name,
+        isCard,
+        closingDay
+      });
+      saveData();
+      closeModal();
+      renderSettingsTab();
+      showToast('已新增通路！');
+    }
+
+    function openEditClosingDayModal(chId) {
+      const ch = appData.channels.find(c => c.id === chId);
+      if (!ch) return;
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">🗓️ 修改「${escapeHtml(ch.name)}」結帳日</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <input id="edit-closing-input" type="number" min="1" max="31" value="${ch.closingDay}" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 font-bold text-cocoa outline-none" />
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+            <button onclick="confirmEditClosingDay('${ch.id}')" class="sticker-btn py-2.5 rounded-xl bg-caramel text-white font-extrabold">儲存</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function confirmEditClosingDay(chId) {
+      const ch = appData.channels.find(c => c.id === chId);
+      if (!ch) return;
+      const d = parseInt(document.getElementById('edit-closing-input').value, 10);
+      if (d >= 1 && d <= 31) {
+        ch.closingDay = d;
+        saveData();
+        closeModal();
+        renderSettingsTab();
+        showToast('已更新結帳日！');
+      } else {
+        showToast('請輸入 1~31 之間的日期');
+      }
+    }
+
+    function deleteChannel(idx) {
+      appData.channels.splice(idx, 1);
+      saveData();
+      renderSettingsTab();
+      showToast('已刪除通路');
+    }
+
+    function openResetDemoModal() {
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">🔄 重設示範資料</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <p class="text-xs text-cocoalight leading-relaxed">確定要將帳本重設回預設的 2026/12 示範資料嗎？</p>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+          <button onclick="confirmResetDemo()" class="sticker-btn py-2.5 rounded-xl bg-berry text-white font-extrabold">確定重設</button>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function confirmResetDemo() {
+      const keepGas = appData.gasUrl;
+      appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      appData.gasUrl = keepGas;
+      state.ledgerMonth = '2026/12';
+      state.dateISO = '2026-12-05';
+      state.periodRefDateISO = '2026-12-05';
+      saveData();
+      closeModal();
+      renderAll();
+      showToast('已重設為 2026/12 示範資料！');
+    }
+
+    function openClearAllModal() {
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-berry">🗑️ 一鍵清除所有記帳資料</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <p class="text-xs text-cocoalight leading-relaxed">確定要清空所有收支紀錄嗎？（自訂分類、通路與快填貼紙會保留，此動作無法復原，建議先下載 JSON 備份喔！）</p>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <button onclick="closeModal()" class="sticker-btn py-2.5 rounded-xl bg-latte text-cocoa font-bold">取消</button>
+          <button onclick="confirmClearAll()" class="sticker-btn py-2.5 rounded-xl bg-berry text-white font-extrabold">確定清空</button>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function confirmClearAll() {
+      appData.records = [];
+      saveData();
+      closeModal();
+      renderAll();
+      showToast('✨ 已一鍵清空所有記帳資料！');
+    }
+
+    function exportCSV() {
+      const headers = ['日期', '歸屬帳本', '收支類型', '分類', '金額', '通路/卡片', '出國旅程', '出國細項', '備註'];
+      const rows = appData.records.map(r => [
+        formatDisplayDate(r.dateISO),
+        r.ledgerMonth,
+        r.type === 'expense' ? '支出' : '收入',
+        r.category,
+        r.amount,
+        r.channelName,
+        r.tripLabel || '',
+        r.abroadSub || '',
+        `"${(r.note || '').replace(/"/g, '""')}"`
+      ]);
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      downloadFile(csvContent, `辣妹記帳本_${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+    }
+
+    function exportJSON() {
+      const jsonStr = JSON.stringify(appData, null, 2);
+      downloadFile(jsonStr, `辣妹記帳本完整備份_${getTodayISO()}.json`, 'application/json');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || !Array.isArray(parsed.records)) throw new Error('格式不符');
+          appData = { ...JSON.parse(JSON.stringify(DEFAULT_DATA)), ...parsed };
+          saveData();
+          renderAll();
+          showToast('🎉 備份還原成功！');
+        } catch (err) {
+          showToast('JSON 備份檔格式錯誤，無法還原');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    };
+
+    function openEditRecordModal(recId) {
+      const rec = appData.records.find(r => r.id === recId);
+      if (!rec) return;
+
+      const cats = rec.type === 'expense' ? appData.expenseCategories : appData.incomeCategories;
+      const catOptions = cats.map(c => `<option value="${c}" ${c === rec.category ? 'selected' : ''}>${c}</option>`).join('');
+      const chOptions = appData.channels.map(ch => `<option value="${ch.id}" ${ch.id === rec.channelId ? 'selected' : ''}>${ch.name}</option>`).join('');
+
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">✏️ 編輯${rec.type === 'expense' ? '支出' : '收入'}紀錄</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold text-cocoalight mb-1">金額</label>
+            <input id="edit-amount" type="number" value="${rec.amount}" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 font-extrabold text-cocoa" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-cocoalight mb-1">日期</label>
+              <div class="date-picker-wrapper bg-[#FAF6F0] border border-latteborder rounded-xl px-2.5 py-2 justify-between">
+                <span id="edit-display-date" class="font-bold text-cocoa">${formatDisplayDate(rec.dateISO)}</span>
+                <span class="text-[11px] text-caramel">▼</span>
+                <input id="edit-date" type="date" value="${rec.dateISO}" onchange="document.getElementById('edit-display-date').textContent = formatDisplayDate(this.value)" />
+              </div>
+            </div>
+            <div>
+              <label class="block font-bold text-cocoalight mb-1">歸屬帳本 (YYYY/MM)</label>
+              <input id="edit-ledger" type="text" value="${rec.ledgerMonth}" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2.5 py-2 font-bold text-cocoa" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-cocoalight mb-1">分類</label>
+              <select id="edit-category" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2.5 py-2 font-bold text-cocoa">${catOptions}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-cocoalight mb-1">通路 / 卡片</label>
+              <select id="edit-channel" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-2.5 py-2 font-bold text-cocoa">${chOptions}</select>
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-cocoalight mb-1">備註</label>
+            <input id="edit-note" type="text" value="${escapeHtml(rec.note || '')}" class="w-full bg-[#FAF6F0] border border-latteborder rounded-xl px-3 py-2 text-cocoa" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button onclick="deleteRecord('${rec.id}')" class="sticker-btn py-2.5 rounded-xl bg-berry/15 text-berry font-extrabold">🗑️ 刪除此筆</button>
+            <button onclick="updateRecord('${rec.id}')" class="sticker-btn py-2.5 rounded-xl bg-caramel text-white font-extrabold">💾 儲存修改</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function updateRecord(recId) {
+      const rec = appData.records.find(r => r.id === recId);
+      if (!rec) return;
+      const amt = parseFloat(document.getElementById('edit-amount').value);
+      if (!amt || amt <= 0) return showToast('請輸入有效金額');
+
+      const chId = document.getElementById('edit-channel').value;
+      const chObj = appData.channels.find(c => c.id === chId);
+
+      rec.amount = Math.round(amt);
+      rec.dateISO = document.getElementById('edit-date').value || rec.dateISO;
+      rec.ledgerMonth = document.getElementById('edit-ledger').value.trim() || rec.ledgerMonth;
+      rec.category = document.getElementById('edit-category').value;
+      rec.channelId = chId;
+      rec.channelName = chObj ? chObj.name : rec.channelName;
+      rec.note = document.getElementById('edit-note').value.trim();
+
+      saveData();
+      postToGasBackground({ action: 'syncAll', records: appData.records });
+      closeModal();
+      renderAll();
+      showToast('已更新紀錄！');
+    }
+
+    function deleteRecord(recId) {
+      appData.records = appData.records.filter(r => r.id !== recId);
+      saveData();
+      postToGasBackground({ action: 'delete', id: recId });
+      closeModal();
+      renderAll();
+      showToast('已刪除紀錄');
+    }
+
+    function openFilteredListModal(title, list) {
+      const modal = document.getElementById('modal-content');
+      const itemsHtml = list.length === 0
+        ? '<div class="text-xs text-cocoalight text-center py-4">無相關明細紀錄</div>'
+        : list.sort((a, b) => b.dateISO.localeCompare(a.dateISO)).map(item => `
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF6F0] border border-latteborder text-xs">
+              <div>
+                <div class="font-bold text-cocoa">${formatDisplayDate(item.dateISO)} · ${renderCategoryWithIcon(item.category)} (${item.channelName})</div>
+                ${item.note ? `<div class="text-cocoalight mt-0.5">${escapeHtml(item.note)}</div>` : ''}
+              </div>
+              <div class="font-extrabold ${item.type === 'expense' ? 'text-berry' : 'text-sage'}">
+                ${item.type === 'expense' ? '-' : '+'}$${item.amount.toLocaleString()}
+              </div>
+            </div>
+          `).join('');
+
+      modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-latteborder pb-2">
+          <h3 class="text-sm font-extrabold text-cocoa">${escapeHtml(title)}</h3>
+          <button onclick="closeModal()" class="text-cocoalight font-bold text-lg px-2">×</button>
+        </div>
+        <div class="space-y-2 max-h-[60vh] overflow-y-auto">${itemsHtml}</div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    document.addEventListener('gesturestart', function (e) {
+      e.preventDefault();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
