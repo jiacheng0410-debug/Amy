@@ -12,6 +12,21 @@
   <link id="apple-touch-icon" rel="apple-touch-icon" />
   <link id="favicon-icon" rel="icon" type="image/png" />
 
+  <!-- 日系可愛圓體字型 (Google Fonts: Zen Maru Gothic & Kiwi Maru) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- 免費開源可愛圓體：粉圓體 (jf-openhuninn) 風格最接近華康可愛體 -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <style>
+    @font-face {
+      font-family: 'OpenHuninn';
+      src: url('https://cdn.jsdelivr.net/gh/justfont/open-huninn-font@master/font/jf-openhuninn-2.0.ttf') format('truetype');
+      font-display: swap;
+    }
+  </style>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -58,26 +73,63 @@
     /* 防止 iOS 點擊輸入框自動放大：確保所有可聚焦表單元素字體 >= 16px */
     input, select, textarea {
       font-size: 16px !important;
+      font-family: "DFPTsai-W3", "DFPGirl-W5", "華康少女文字W5", "OpenHuninn", "Kiwi Maru", "Zen Maru Gothic", "Hiragino Maru Gothic ProN", -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
     }
 
-    /* 手帳橫線底紋（低飽和莫蘭迪霧紫） */
+    /* 日系手帳可愛圓體字型（優先套用華康可愛體/少女文字，否則使用免費開源「粉圓體」） */
+    body {
+      font-family: "DFPTsai-W3", "DFPGirl-W5", "華康少女文字W5", "OpenHuninn", "Kiwi Maru", "Zen Maru Gothic", "Hiragino Maru Gothic ProN", -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      letter-spacing: 0.02em;
+    }
+
+    /* 日系手帳方眼格紋紙底紋（維持低飽和莫蘭迪霧紫色調） */
     .notebook-bg {
       background-color: #F4F1F6;
-      background-image: linear-gradient(to bottom, transparent 31px, rgba(107, 78, 130, 0.08) 32px);
-      background-size: 100% 32px;
+      background-image:
+        linear-gradient(to right, rgba(107, 78, 130, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(107, 78, 130, 0.06) 1px, transparent 1px);
+      background-size: 20px 20px;
     }
 
-    /* 手帳卡片質感 */
+    /* 手帳卡片質感：虛線裝訂感 + 柔和紙張陰影 */
     .journal-card {
+      position: relative;
       background-color: #FAF8FC;
       border: 1.5px solid #D9CEE3;
-      border-radius: 20px;
-      box-shadow: 0 3px 10px rgba(46, 35, 56, 0.05);
+      border-radius: 18px;
+      box-shadow: 0 4px 12px rgba(46, 35, 56, 0.05), inset 0 0 0 2px rgba(255, 255, 255, 0.65);
+    }
+
+    /* 日系和紙膠帶裝飾 */
+    .washi-tape {
+      position: relative;
+    }
+    .washi-tape::before {
+      content: '';
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%) rotate(-1.5deg);
+      width: 68px;
+      height: 18px;
+      background: rgba(217, 206, 227, 0.65);
+      background-image: repeating-linear-gradient(
+        45deg,
+        transparent,
+        transparent 4px,
+        rgba(255, 255, 255, 0.35) 4px,
+        rgba(255, 255, 255, 0.35) 8px
+      );
+      border-left: 1px dashed rgba(107, 78, 130, 0.25);
+      border-right: 1px dashed rgba(107, 78, 130, 0.25);
+      box-shadow: 0 1px 3px rgba(46, 35, 56, 0.06);
+      z-index: 2;
+      pointer-events: none;
     }
 
     /* 貼紙按鈕按壓回饋 */
     .sticker-btn {
-      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.12s ease;
     }
     .sticker-btn:active {
       transform: scale(0.95);
@@ -131,7 +183,7 @@
       </div>
 
       <!-- 記帳主表單卡片 -->
-      <div class="journal-card p-4 space-y-4">
+      <div class="journal-card washi-tape p-4 pt-5 space-y-4">
         <!-- 支出 / 收入 切換 -->
         <div class="grid grid-cols-2 gap-2 p-1 bg-latte rounded-2xl">
           <button type="button" id="btn-type-expense" onclick="setRecordType('expense')" class="sticker-btn py-2 rounded-xl font-bold text-sm bg-caramel text-white shadow-sm">
@@ -363,52 +415,6 @@
 
     <!-- ==================== 5. 設定分頁 ==================== -->
     <section id="tab-settings" class="tab-panel hidden space-y-3.5">
-      <!-- PWA 安裝提示（可縮小收合） -->
-      <div class="journal-card p-4 bg-gradient-to-r from-[#FAF8FC] to-[#ECE6F1]">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-extrabold text-cocoa">📲 安裝至手機主畫面 (PWA)</h2>
-          <div class="flex items-center gap-1.5">
-            <button type="button" id="btn-pwa-install" onclick="triggerPwaInstall()" class="hidden sticker-btn px-2.5 py-1 rounded-full bg-caramel text-white text-xs font-bold">立即安裝</button>
-            <button type="button" id="toggle-set-pwa" onclick="toggleSettingSection('pwa')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
-          </div>
-        </div>
-        <div id="body-set-pwa" class="hidden mt-2.5 pt-2.5 border-t border-latteborder space-y-2.5">
-          <div id="pwa-status-badge" class="px-3 py-1.5 rounded-xl bg-sage/15 text-sage text-xs font-extrabold">
-            ✅ PWA 離線引擎與桌面圖示已就緒
-          </div>
-          <p class="text-xs text-cocoalight leading-relaxed">
-            <strong>步驟 1｜上傳成獨立網址：</strong>將本 HTML 檔與下方 3 個檔案上傳至 <strong>GitHub Pages</strong>。<br/>
-            <strong>步驟 2｜加入手機主畫面：</strong><br/>
-            • <strong>iOS Safari</strong>：開啟網址 → 點底部「分享」<span class="inline-block px-1.5 bg-latte rounded text-cocoa font-bold">⍗</span> →「加入主畫面」。<br/>
-            • <strong>Android Chrome</strong>：開啟網址 → 點右上角「⋮」→「安裝應用程式」或「加到主畫面」。
-          </p>
-          <div class="grid grid-cols-3 gap-1.5 pt-1">
-            <button type="button" onclick="downloadPwaAsset('manifest')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">📄 manifest.json</button>
-            <button type="button" onclick="downloadPwaAsset('sw')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">⚙️ sw.js 離線檔</button>
-            <button type="button" onclick="downloadPwaAsset('icon')" class="sticker-btn py-2 px-1 rounded-xl bg-cream text-cocoa font-bold text-[11px] border border-latteborder">🐱 icon-512.png</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Google 試算表雲端同步 (Code.gs 串接，可縮小收合) -->
-      <div class="journal-card p-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-extrabold text-cocoa">☁️ Google 試算表雲端同步</h2>
-          <button type="button" id="toggle-set-gas" onclick="toggleSettingSection('gas')" class="sticker-btn px-2.5 py-1 rounded-full bg-latte text-carameldark text-xs font-bold border border-latteborder">展開 ▼</button>
-        </div>
-        <div id="body-set-gas" class="hidden mt-3 pt-2.5 border-t border-latteborder space-y-2.5">
-          <p class="text-[11px] text-cocoalight leading-relaxed">
-            貼上 <strong>Google Apps Script (Code.gs)</strong> 部署後的網頁應用程式網址（結尾為 <code>/exec</code>），每次記帳或刪除都會自動同步至 Google 試算表。
-          </p>
-          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-[#F4F1F6] border border-latteborder rounded-xl px-3 py-2 text-xs text-cocoa outline-none focus:border-caramel" />
-          <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" onclick="saveGasUrl()" class="sticker-btn py-2 rounded-xl bg-caramel text-white font-bold text-xs">💾 儲存網址</button>
-            <button type="button" onclick="syncAllToGas()" class="sticker-btn py-2 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">⬆️ 整批上傳</button>
-            <button type="button" onclick="pullFromGas()" class="sticker-btn py-2 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">⬇️ 從雲端還原</button>
-          </div>
-        </div>
-      </div>
-
       <!-- 通路與結帳週期規則（可縮小收合） -->
       <div class="journal-card p-4">
         <div class="flex items-center justify-between">
@@ -476,9 +482,6 @@
       <div class="journal-card p-4 space-y-2.5">
         <h2 class="text-sm font-extrabold text-cocoa">💾 資料匯出與備份</h2>
         <div class="grid grid-cols-1 gap-2">
-          <button type="button" onclick="exportCSV()" class="sticker-btn w-full py-2.5 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">
-            📊 匯出 CSV 報表（可用 Excel 開啟）
-          </button>
           <button type="button" onclick="exportJSON()" class="sticker-btn w-full py-2.5 rounded-xl bg-latte text-cocoa font-bold text-xs border border-latteborder">
             📦 下載 JSON 完整備份檔
           </button>
@@ -700,6 +703,8 @@ self.addEventListener('fetch', (event) => {
 
     const DEFAULT_DATA = {
       gasUrl: '',
+      checkedCards: {},
+      cardActualAmounts: {},
       channels: [
         { id: 'ch_cash', name: '現金', isCard: false, closingDay: 0 },
         { id: 'ch_taishin', name: '台新', isCard: true, closingDay: 7 },
@@ -708,7 +713,7 @@ self.addEventListener('fetch', (event) => {
       ],
       expenseCategories: [
         '伙食', '交通', '保險', '歐咦', '點心飲料',
-        '儲蓄', '購物', '家用', '醫療', '叮叮咚咚'
+        '儲蓄', '投資', '粗起送', '美美噠', '電話費', '家用', '醫療', '叮叮咚咚'
       ],
       incomeCategories: [
         '薪資', '保險', '回饋', '其他'
@@ -1018,7 +1023,10 @@ self.addEventListener('fetch', (event) => {
       '歐咦': WHITE_CAT_SVG,
       '點心飲料': '🧋',
       '儲蓄': '🐷',
-      '購物': '🛍️',
+      '投資': '📈',
+      '粗起送': '🎉',
+      '美美噠': '💄',
+      '電話費': '📱',
       '家用': '🏠',
       '醫療': '💊',
       '叮叮咚咚': '✨',
@@ -1556,6 +1564,7 @@ self.addEventListener('fetch', (event) => {
         const chRecs = monthRecs.filter(r => r.channelId === ch.id);
         const expSum = chRecs.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
         const incSum = chRecs.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+        const checkedCount = chRecs.filter(r => r.checked).length;
 
         const box = document.createElement('button');
         box.type = 'button';
@@ -1565,9 +1574,11 @@ self.addEventListener('fetch', (event) => {
         if (ch.isCard) {
           const netPayable = expSum - incSum;
           box.innerHTML = `
-            <div class="text-xs font-extrabold text-cocoa flex items-center justify-between">
+            <div class="text-xs font-extrabold text-cocoa flex items-center justify-between gap-1">
               <span>💳 ${escapeHtml(ch.name)}</span>
-              <span class="text-[10px] text-cocoalight">›</span>
+              <span class="text-[10px] ${checkedCount > 0 && checkedCount === chRecs.length ? 'text-caramel font-bold' : 'text-cocoalight'}">
+                ${chRecs.length > 0 ? `已核對 ${checkedCount}/${chRecs.length}` : '›'}
+              </span>
             </div>
             <div class="text-sm font-extrabold text-berry">應繳 $${netPayable.toLocaleString()}</div>
             <div class="text-[10px] text-cocoalight">刷卡 $${expSum.toLocaleString()} / 退刷回饋 $${incSum.toLocaleString()}</div>
@@ -1612,6 +1623,15 @@ self.addEventListener('fetch', (event) => {
           catChart.appendChild(row);
         });
       }
+    }
+
+    function toggleCardChecked(channelId) {
+      if (!appData.checkedCards) appData.checkedCards = {};
+      const key = `${state.ledgerMonth}_${channelId}`;
+      appData.checkedCards[key] = !appData.checkedCards[key];
+      saveData();
+      renderOverviewTab();
+      showToast(appData.checkedCards[key] ? '✅ 已核對本月信用卡帳單' : '已取消核對');
     }
 
     /*****************************************************************
@@ -1993,12 +2013,12 @@ self.addEventListener('fetch', (event) => {
         rec.channelId = chObj.id;
         rec.channelName = chObj.name;
       }
-      rec.note = document.getElementById('edit-rec-note').value.trim();
+      rec.note = (document.getElementById('edit-rec-note').value || '').trim();
 
       saveData();
       closeModal();
       renderAll();
-      showToast('已更新紀錄 ✨');
+      showToast('已儲存修改');
     }
 
     function deleteRecordById(recId) {
@@ -2010,28 +2030,117 @@ self.addEventListener('fetch', (event) => {
       showToast('已刪除該筆紀錄');
     }
 
+    function toggleRecordChecked(recId, channelId, channelName) {
+      const rec = appData.records.find(r => r.id === recId);
+      if (!rec) return;
+      rec.checked = !rec.checked;
+      saveData();
+      openChannelRecordsModal(channelId, channelName);
+      renderOverviewTab();
+    }
+
+    function updateCardActualDiffDisplay(channelId, netPayable) {
+      if (!appData.cardActualAmounts) appData.cardActualAmounts = {};
+      const key = `${state.ledgerMonth}_${channelId}`;
+      const inputEl = document.getElementById('modal-card-actual-input');
+      const diffEl = document.getElementById('modal-card-diff-display');
+      if (!inputEl || !diffEl) return;
+
+      const raw = inputEl.value.trim();
+      if (raw === '') {
+        delete appData.cardActualAmounts[key];
+        saveData();
+        diffEl.textContent = '差額 --';
+        diffEl.className = 'text-xs font-bold text-cocoalight shrink-0';
+        return;
+      }
+
+      const actualVal = parseFloat(raw);
+      if (isNaN(actualVal)) return;
+      appData.cardActualAmounts[key] = actualVal;
+      saveData();
+
+      const diff = Math.round((actualVal - netPayable) * 100) / 100;
+      if (diff === 0) {
+        diffEl.textContent = '✨ 相符 $0';
+        diffEl.className = 'text-xs font-extrabold text-sage shrink-0';
+      } else if (diff > 0) {
+        diffEl.textContent = `+$${diff.toLocaleString()}`;
+        diffEl.className = 'text-xs font-extrabold text-berry shrink-0';
+      } else {
+        diffEl.textContent = `-$${Math.abs(diff).toLocaleString()}`;
+        diffEl.className = 'text-xs font-extrabold text-caramel shrink-0';
+      }
+    }
+
     function openChannelRecordsModal(channelId, channelName) {
+      const ch = appData.channels.find(c => c.id === channelId);
+      const isCard = ch ? ch.isCard : false;
       const recs = appData.records
         .filter(r => r.ledgerMonth === state.ledgerMonth && r.channelId === channelId)
         .sort((a, b) => b.dateISO.localeCompare(a.dateISO));
 
+      const checkedCount = recs.filter(r => r.checked).length;
+      const expSum = recs.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      const incSum = recs.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+      const netPayable = expSum - incSum;
+
+      if (!appData.cardActualAmounts) appData.cardActualAmounts = {};
+      const key = `${state.ledgerMonth}_${channelId}`;
+      const savedActual = appData.cardActualAmounts[key];
+      const hasSaved = savedActual !== undefined && savedActual !== null && savedActual !== '';
+      const initDiff = hasSaved ? Math.round((Number(savedActual) - netPayable) * 100) / 100 : 0;
+      let initDiffText = '差額 --';
+      let initDiffClass = 'text-xs font-bold text-cocoalight shrink-0';
+      if (hasSaved) {
+        if (initDiff === 0) {
+          initDiffText = '✨ 相符 $0';
+          initDiffClass = 'text-xs font-extrabold text-sage shrink-0';
+        } else if (initDiff > 0) {
+          initDiffText = `+$${initDiff.toLocaleString()}`;
+          initDiffClass = 'text-xs font-extrabold text-berry shrink-0';
+        } else {
+          initDiffText = `-$${Math.abs(initDiff).toLocaleString()}`;
+          initDiffClass = 'text-xs font-extrabold text-caramel shrink-0';
+        }
+      }
+
+      const cardCompareHtml = isCard ? `
+        <div class="px-3 py-2 rounded-xl bg-[#ECE6F1] border border-caramel/30 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <label for="modal-card-actual-input" class="font-bold text-cocoa whitespace-nowrap">目前帳務</label>
+            <input id="modal-card-actual-input" type="number" inputmode="decimal" value="${hasSaved ? savedActual : ''}" oninput="updateCardActualDiffDisplay('${channelId}', ${netPayable})" placeholder="0" class="w-28 text-right bg-cream border border-latteborder rounded-lg px-2.5 py-1 font-extrabold text-cocoa outline-none focus:border-caramel" />
+          </div>
+          <span id="modal-card-diff-display" class="text-right whitespace-nowrap ${initDiffClass}">${initDiffText}</span>
+        </div>
+      ` : '';
+
       const itemsHtml = recs.length === 0
         ? `<div class="text-xs text-cocoalight text-center py-4">本期尚無紀錄</div>`
         : recs.map(r => `
-          <div class="p-2.5 rounded-xl bg-[#F4F1F6] border border-latteborder flex items-center justify-between text-xs">
-            <div>
-              <div class="font-bold text-cocoa">${renderCategoryWithIcon(r.category)} · <span class="text-cocoalight">${formatDisplayDate(r.dateISO)}</span></div>
-              ${r.note ? `<div class="text-[11px] text-cocoalight mt-0.5">${escapeHtml(r.note)}</div>` : ''}
-            </div>
-            <span class="font-extrabold ${r.type === 'expense' ? 'text-berry' : 'text-sage'}">${r.type === 'expense' ? '-' : '+'}$${r.amount.toLocaleString()}</span>
+          <div class="p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
+            r.checked ? 'bg-[#ECE6F1] border-caramel/50' : 'bg-[#F4F1F6] border-latteborder'
+          }">
+            <label class="flex items-start gap-2.5 flex-1 min-w-0 cursor-pointer">
+              ${isCard ? `<input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleRecordChecked('${r.id}', '${channelId}', '${escapeHtml(channelName)}')" class="w-4 h-4 mt-0.5 rounded accent-[#6B4E82] shrink-0 cursor-pointer" />` : ''}
+              <div class="min-w-0 flex-1 ${r.checked ? 'opacity-75' : ''}">
+                <div class="font-bold text-cocoa">${renderCategoryWithIcon(r.category)} · <span class="text-cocoalight">${formatDisplayDate(r.dateISO)}</span></div>
+                ${r.note ? `<div class="text-[11px] text-cocoalight mt-0.5 truncate">${escapeHtml(r.note)}</div>` : ''}
+              </div>
+            </label>
+            <span class="font-extrabold shrink-0 ${r.checked ? 'text-caramel opacity-80' : (r.type === 'expense' ? 'text-berry' : 'text-sage')}">${r.type === 'expense' ? '-' : '+'}$${r.amount.toLocaleString()}</span>
           </div>
         `).join('');
 
       openModal(`
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-extrabold text-cocoa">💳 ${escapeHtml(channelName)}（${state.ledgerMonth}）</h3>
+          <div>
+            <h3 class="text-sm font-extrabold text-cocoa">${isCard ? '💳' : '🏦'} ${escapeHtml(channelName)}（${state.ledgerMonth}）</h3>
+            ${isCard && recs.length > 0 ? `<div class="text-[11px] text-caramel font-bold mt-0.5">已核對 ${checkedCount} / ${recs.length} 筆明細</div>` : ''}
+          </div>
           <button type="button" onclick="closeModal()" class="text-xs font-bold text-cocoalight">關閉 ✕</button>
         </div>
+        ${cardCompareHtml}
         <div class="space-y-2 max-h-80 overflow-y-auto">${itemsHtml}</div>
       `);
     }
@@ -2152,6 +2261,3 @@ self.addEventListener('fetch', (event) => {
   </script>
 </body>
 </html>
-```
-
-I have restored the complete `index.html` with all missing JavaScript handlers, modals, storage/sync helpers, and UI rendering functions so the application runs cleanly without parser or runtime errors.
